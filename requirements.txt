@@ -1,0 +1,10 @@
+mlflow
+scikit-learn
+pandas
+numpy
+flask
+matplotlib
+seaborn
+joblib
+hyperopt==0.2.7
+plotly 

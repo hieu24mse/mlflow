@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MLOps Classification App</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .card-custom {
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        .btn-custom {
+            border-radius: 25px;
+            padding: 10px 30px;
+        }
+        .feature-input {
+            margin-bottom: 10px;
+        }
+        .result-card {
+            border-left: 5px solid #28a745;
+        }
+        .error-card {
+            border-left: 5px solid #dc3545;
+        }
+        .model-info-card {
+            border-left: 5px solid #007bff;
+        }
+    </style>
+</head>
+<body class="bg-light"></body>
+    <!-- Header -->
+    <header class="gradient-bg py-4">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="mb-0"><i class="fas fa-brain me-2"></i>MLOps Classification App</h1>
+                    <p class="mb-0 opacity-75">Predict using the best performing model from MLflow</p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <i class="fas fa-flask fa-3x opacity-50"></i>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container my-5">
+        <!-- Model Information -->
+        {% if model_info %}
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card card-custom model-info-card">
+                    <div class="card-body">
+                        <h5 class="card-title"><i class="fas fa-info-circle me-2"></i>Production Model Information</h5>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <strong>Model Name:</strong><br>
+                                <span class="text-muted">{{ model_info.model_name }}</span>
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Version:</strong><br>
+                                <span class="badge bg-primary">v{{ model_info.version }}</span>
+                            </div>
+                            <div class="col-md-3">
+                                <strong>Model Type:</strong><br>
+                                <span class="text-muted">{{ model_info.model_type }}</span>
+                            </div>
+                            <div class="col-md-3">
+                                <strong>F1-Score:</strong><br>
+                                <span class="badge bg-success">{{ "%.4f"|format(model_info.f1_score) }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="row">
+            <!-- Prediction Form -->
+            <div class="col-lg-8">
+                <div class="card card-custom">
+                    <div class="card-header bg-primary text-white">
+                        <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>Make Prediction</h5>
+                    </div>
+                    <div class="card-body">
+                        <form method="POST" action="/predict_form" id="predictionForm">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Number of Features:</label>
+                                    <input type="number" class="form-control" id="numFeatures" value="20" min="1" max="50">
+                                </div>
+                                <div class="col-md-6 d-flex align-items-end">
+                                    <button type="button" class="btn btn-outline-primary btn-custom me-2" onclick="generateFeatureInputs()">
+                                        <i class="fas fa-plus me-1"></i>Generate Inputs
+                                    </button>
+                                    <button type="button" class="btn btn-outline-success btn-custom" onclick="loadSampleData()">
+                                        <i class="fas fa-dice me-1"></i>Load Sample
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="featureInputs" class="mb-3">
+                                <!-- Feature inputs will be generated here -->
+                            </div>
+
+                            <div class="text-center">
+                                <button type="submit" class="btn btn-success btn-custom">
+                                    <i class="fas fa-magic me-2"></i>Predict
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results and Instructions -->
+            <div class="col-lg-4">
+                <!-- Instructions -->
+                <div class="card card-custom mb-3">
+                    <div class="card-header bg-info text-white">
+                        <h6 class="mb-0"><i class="fas fa-question-circle me-2"></i>How to Use</h6>
+                    </div>
+                    <div class="card-body">
+                        <ol class="mb-0">
+                            <li>Set the number of features (default: 20)</li>
+                            <li>Click "Generate Inputs" to create input fields</li>
+                            <li>Enter feature values manually or click "Load Sample"</li>
+                            <li>Click "Predict" to get classification result</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <!-- Prediction Results -->
+                {% if prediction_result %}
+                <div class="card card-custom result-card">
+                    <div class="card-header bg-success text-white">
+                        <h6 class="mb-0"><i class="fas fa-check-circle me-2"></i>Prediction Result</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="text-center">
+                            <h3 class="mb-3">
+                                <span class="badge bg-{{ 'success' if prediction_result.prediction == 1 else 'warning' }} fs-4">
+                                    Class {{ prediction_result.prediction }}
+                                </span>
+                            </h3>
+                            {% if prediction_result.prediction_proba %}
+                            <div class="mb-3">
+                                <strong>Confidence:</strong>
+                                <div class="progress mt-2">
+                                    {% for prob in prediction_result.prediction_proba %}
+                                    <div class="progress-bar {{ 'bg-success' if loop.index0 == prediction_result.prediction else 'bg-secondary' }}" 
+                                         style="width: {{ (prob * 100)|round(1) }}%">
+                                        Class {{ loop.index0 }}: {{ (prob * 100)|round(1) }}%
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% if input_features %}
+                        <details>
+                            <summary class="text-muted small">Input Features</summary>
+                            <div class="small mt-2">
+                                {% for feature in input_features %}
+                                <span class="badge bg-light text-dark me-1">{{ "%.3f"|format(feature) }}</span>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- Error Display -->
+                {% if error %}
+                <div class="card card-custom error-card">
+                    <div class="card-header bg-danger text-white">
+                        <h6 class="mb-0"><i class="fas fa-exclamation-triangle me-2"></i>Error</h6>
+                    </div>
+                    <div class="card-body">
+                        <p class="mb-0">{{ error }}</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- API Documentation -->
+        <div class="row mt-5">
+            <div class="col-12">
+                <div class="card card-custom">
+                    <div class="card-header bg-secondary text-white">
+                        <h5 class="mb-0"><i class="fas fa-code me-2"></i>API Documentation</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                                                 <h6>Prediction API</h6>
+                                 <pre class="bg-light p-3 rounded"><code>POST /predict
+Content-Type: application/json
+
+{
+  "features": [1.2, -0.5, 2.1, ...]
+}</code></pre>
+                            </div>
+                            <div class="col-md-6">
+                                <h6>Other Endpoints</h6>
+                                <ul>
+                                    <li><code>GET /model_info</code> - Model information</li>
+                                    <li><code>GET /generate_sample</code> - Generate sample data</li>
+                                    <li><code>GET /health</code> - Health check</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="gradient-bg text-center py-4 mt-5">
+        <div class="container">
+            <p class="mb-0">MLOps Classification App powered by MLflow and Flask</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function generateFeatureInputs() {
+            const numFeatures = document.getElementById('numFeatures').value;
+            const container = document.getElementById('featureInputs');
+            
+            container.innerHTML = '';
+            
+            for (let i = 0; i < numFeatures; i++) {
+                const div = document.createElement('div');
+                div.className = 'col-md-3 feature-input';
+                div.innerHTML = `
+                    <label class="form-label small">Feature ${i}:</label>
+                    <input type="number" step="any" class="form-control form-control-sm" 
+                           name="feature_${i}" placeholder="0.0" required>
+                `;
+                container.appendChild(div);
+            }
+            
+            // Make it a grid
+            container.className = 'row';
+        }
+
+        function loadSampleData() {
+            fetch('/generate_sample')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.features) {
+                        const numFeatures = data.feature_count;
+                        document.getElementById('numFeatures').value = numFeatures;
+                        generateFeatureInputs();
+                        
+                        // Fill in the sample data
+                        data.features.forEach((value, index) => {
+                            const input = document.querySelector(`input[name="feature_${index}"]`);
+                            if (input) {
+                                input.value = value.toFixed(4);
+                            }
+                        });
+                    }
+                })
+                .catch(error => {
+                    console.error('Error loading sample data:', error);
+                    alert('Error loading sample data');
+                });
+        }
+
+        // Generate default inputs on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            generateFeatureInputs();
+        });
+    </script>
+</body>
